@@ -93,7 +93,7 @@ th{color:var(--mu);font-weight:600;font-size:13px;border-bottom:2px solid var(--
  <div class="kpis" id="kpis"></div><div class="graf" id="graf"></div>
  <h1>Planilhas e troca de dados</h1>
  <div class="card bar"><label>De <input type="date" id="de"></label><label>Até <input type="date" id="ate"></label><button id="expMov" class="o">Exportar movimentações</button></div>
- <div class="card bar"><button id="impB" class="o">Importar planilha (CSV)</button><button id="modelo" class="o">Baixar modelo</button><button id="bkp" class="o">Exportar para o outro aparelho</button><button id="resB" class="o">Importar do outro aparelho</button>
+ <div class="card bar"><button id="catB" class="o">Importar catálogo do Bling</button><input type="file" id="catF" accept=".csv,text/csv" hidden><button id="impB" class="o">Importar planilha (CSV)</button><button id="modelo" class="o">Baixar modelo</button><button id="bkp" class="o">Exportar para o outro aparelho</button><button id="resB" class="o">Importar do outro aparelho</button>
   <input type="file" id="impF" accept=".csv,text/csv" hidden><input type="file" id="resF" accept=".json,application/json" hidden></div>
  </section>
 <section id="lista">
@@ -306,7 +306,7 @@ $('irLote').onclick=()=>{if(!$('ltTb').children.length)maisLinhas();$('ltMsg').t
 $('ltMais').onclick=maisLinhas;
 $('ltTb').onpaste=e=>{const t=e.clipboardData.getData('text').replace(/\r/g,'').replace(/\n+$/,'');if(!/[\t\n]/.test(t))return;e.preventDefault();
  let tr=e.target.closest('tr');const ini=e.target.closest('td').cellIndex;
- for(const l of t.split('\n')){tr=tr||linhaLote();l.split('\t').forEach((v,n)=>{const x=tr.cells[ini+n]?.querySelector('input');if(x)x.value=v.trim()});tr=tr.nextElementSibling}};
+ for(const l of t.split('\n')){tr=tr||linhaLote();l.split('\t').forEach((v,n)=>{const x=tr.cells[ini+n]?.querySelector('input');if(x)x.value=v.trim()});completa(...celulas(tr));tr=tr.nextElementSibling}};
 $('ltOk').onclick=async()=>{const r=$('ltR').value.trim(),m=$('ltMsg'),bt=$('ltOk');
  if(!r){m.textContent='Informe o responsável.';return}
  const l=[...$('ltTb').children].map(tr=>({tr,v:[...tr.querySelectorAll('input')].map(x=>x.value.trim()),ruim:tr.querySelector('input[type=number]').validity.badInput})).filter(x=>x.ruim||x.v.some(Boolean));
@@ -324,6 +324,29 @@ $('ltOk').onclick=async()=>{const r=$('ltR').value.trim(),m=$('ltMsg'),bt=$('ltO
   if(!id)continue;ok++;tr.remove();if(q>0)lote.push({id,q})}
  bt.disabled=false;if(!$('ltTb').children.length)maisLinhas();
  m.textContent='Peças incluídas: '+ok+'.'+(ok<l.length?' As que continuam na tabela não foram salvas; tente de novo.':'');if(lote.length)exige(lote)};
+// catálogo do Bling: só consulta para preencher o cadastro, não mexe no estoque
+const BK=K+'-cat',catalogo=()=>le(BK),ler1252=b=>{try{return new TextDecoder('utf-8',{fatal:true}).decode(b)}catch(x){return new TextDecoder('windows-1252').decode(b)}};
+$('catB').onclick=()=>$('catF').click();
+$('catF').onchange=async e=>{const a=e.target.files[0];e.target.value='';if(!a)return;
+ const[cab=[],...l]=lecsv(ler1252(await a.arrayBuffer())),col=n=>cab.findIndex(x=>x.trim()==n),iS=col('Código'),iD=col('Descrição'),iL=col('Localização'),iG=col('GTIN/EAN');
+ if(iS<0||iD<0){avisaCat('Essa não parece ser a planilha de produtos do Bling.');return}
+ const c={};let sem=0;for(const r of l){const sku=(r[iS]||'').trim().toUpperCase();if(!sku){sem++;continue}c[sku]=[(r[iD]||'').trim(),(r[iL]||'').trim(),(r[iG]||'').trim()]}
+ try{localStorage.setItem(BK,JSON.stringify(c))}catch(x){avisaCat('Não foi possível guardar o catálogo neste aparelho.');return}
+ avisaCat('Catálogo importado: '+Object.keys(c).length+' peças.'+(sem?' Sem SKU (ignoradas): '+sem+'.':''))};
+function avisaCat(t){$('msg').textContent=t;scrollTo(0,0)}
+// preenche só campos vazios ou que o próprio catálogo preencheu
+function completa(sku,desc,local,cod){const c=catalogo(),k=sku.value.trim().toUpperCase(),p=Object.hasOwn(c,k)?c[k]:null,
+  unico=p&&p[2]&&Object.values(c).filter(x=>x[2]==p[2]).length==1;
+ [[desc,p?.[0]],[local,p?.[1]],[cod,unico?p[2]:'']].forEach(([x,v])=>{if(!x.value||x.dataset.auto==x.value){x.value=v||'';x.dataset.auto=x.value}})}
+// código de barras digitado ou bipado no campo SKU
+function porCodigo(sku,msg){const c=catalogo(),v=sku.value.trim();if(!v||Object.hasOwn(c,v.toUpperCase()))return false;
+ const l=Object.keys(c).filter(k=>c[k][2]==v);if(l.length==1){sku.value=l[0];return true}
+ if(l.length)msg.textContent='Código de barras repetido no Bling. Digite o SKU: '+l.join(', ')+'.';return false}
+const campos=f=>[f.sku,f.desc,f.local,f.cod],celulas=tr=>{const x=tr.querySelectorAll('input');return[x[0],x[1],x[2],x[5]]};
+$('novo').sku.oninput=()=>completa(...campos($('novo')));
+$('novo').sku.onchange=()=>{const f=$('novo');if(porCodigo(f.sku,$('msg')))completa(...campos(f))};
+$('ltTb').oninput=e=>{const tr=e.target.closest('tr');if(e.target==celulas(tr)[0])completa(...celulas(tr))};
+$('ltTb').onchange=e=>{const tr=e.target.closest('tr');if(e.target==celulas(tr)[0]&&porCodigo(e.target,$('ltMsg')))completa(...celulas(tr))};
 $('irInv').onclick=()=>{$('invMsg').textContent='';vai('inv')};$('irLog').onclick=()=>vai('log');
 document.querySelectorAll('.volta').forEach(b=>b.onclick=()=>abre(null));
 // PDF: p = linha de 86x25 mm com 2 etiquetas 40x25; g = folha 100x150 mm
