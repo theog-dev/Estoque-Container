@@ -42,7 +42,7 @@ button,input,select{min-height:44px}#cam{position:fixed;inset:0;background:#000;
 #bip{width:100%;font-size:22px;border:3px solid var(--g);padding:14px}#aviso{font-size:22px;font-weight:700;padding:16px;border-radius:10px;margin:8px 0;background:#eef5ee}#aviso.erro{background:var(--red);color:#fff}#aviso.ok{background:var(--g);color:#fff}
 #cesta td{white-space:normal;font-size:17px}#cesta input{width:90px;font-size:22px;text-align:center}
 #env{padding:10px 12px;border-radius:8px;margin-bottom:10px;background:#eef5ee}#env.pend{background:#fdecea;color:var(--red);font-weight:700}
-#porta{position:fixed;inset:0;background:#000a;z-index:18;display:grid;place-items:center;padding:16px}#portaf{grid-template-columns:1fr;width:min(360px,100%)}
+#porta,#apg{position:fixed;inset:0;background:#000a;z-index:18;display:grid;place-items:center;padding:16px}#portaf{grid-template-columns:1fr;width:min(360px,100%)}
 .kpis,.graf{display:grid;gap:12px;margin-bottom:12px}.kpis{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.graf{grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))}.kpis .card,.graf .card{margin:0}.kpis b{display:block;font-size:26px;color:var(--ok)}
 .br{display:grid;grid-template-columns:110px 1fr 40px;gap:8px;align-items:center;margin-top:6px}.br span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.br i{display:block;height:14px;background:var(--g);border-radius:4px}
 /* visual estilo ERP */
@@ -93,7 +93,7 @@ th{color:var(--mu);font-weight:600;font-size:13px;border-bottom:2px solid var(--
  <div class="kpis" id="kpis"></div><div class="graf" id="graf"></div>
  <h1>Planilhas e troca de dados</h1>
  <div class="card bar"><label>De <input type="date" id="de"></label><label>Até <input type="date" id="ate"></label><button id="expMov" class="o">Exportar movimentações</button></div>
- <div class="card bar"><button id="catB" class="o">Importar catálogo do Bling</button><input type="file" id="catF" accept=".csv,text/csv" hidden><button id="impB" class="o">Importar planilha (CSV)</button><button id="modelo" class="o">Baixar modelo</button><button id="bkp" class="o">Exportar para o outro aparelho</button><button id="resB" class="o">Importar do outro aparelho</button>
+ <div class="card bar"><button id="apgB" class="o">Apagar todos os dados</button><button id="catB" class="o">Importar catálogo do Bling</button><input type="file" id="catF" accept=".csv,text/csv" hidden><button id="impB" class="o">Importar planilha (CSV)</button><button id="modelo" class="o">Baixar modelo</button><button id="bkp" class="o">Exportar para o outro aparelho</button><button id="resB" class="o">Importar do outro aparelho</button>
   <input type="file" id="impF" accept=".csv,text/csv" hidden><input type="file" id="resF" accept=".json,application/json" hidden></div>
  </section>
 <section id="lista">
@@ -146,6 +146,7 @@ th{color:var(--mu);font-weight:600;font-size:13px;border-bottom:2px solid var(--
  <button>Confirmar</button><button type="button" id="dlgc" class="o">Cancelar</button></form></div>
 <div id="cam" hidden><video playsinline muted></video><button id="camX">Cancelar</button></div>
 <div id="porta" role="dialog" aria-modal="true" hidden><form id="portaf" class="card"><h1>Acesso Admin</h1><p>Bipe um crachá de admin.</p><input name="c" type="password" inputmode="none" autocomplete="off" aria-label="Crachá"><div id="portam" class="out" role="alert"></div><button type="button" id="portaX" class="o">Cancelar</button></form></div>
+<div id="apg" role="dialog" aria-modal="true" hidden><form id="apgf" class="card"><h1>Apagar todos os dados</h1><p>Apaga deste aparelho o estoque, as movimentações, o catálogo e os funcionários. Não dá para desfazer. Exporte uma cópia antes.</p><p>Bipe um crachá de admin.</p><input name="c" type="password" autocomplete="off" aria-label="Crachá de admin"><div id="apgm" class="out" role="alert"></div><button>Apagar tudo</button><button type="button" id="apgX" class="o">Cancelar</button></form></div>
 <div id="modo">Carregando…</div>
 </main>
 <script>
@@ -358,6 +359,15 @@ const campoSku=x=>x.name=='sku'&&x.form?.id=='novo'||x.getAttribute?.('aria-labe
 document.addEventListener('input',e=>{if(e.isTrusted&&campoSku(e.target))sugere(e.target)});
 document.addEventListener('focusout',()=>sug.hidden=true);
 addEventListener('scroll',e=>{if(e.target!=sug)sug.hidden=true},true);
+// apagar todos os dados deste aparelho: exige crachá de admin e o botão de confirmação
+$('apgB').onclick=()=>{if(!admins().length){avisaCat('Cadastre um admin em Funcionários antes de apagar os dados.');return}$('apgf').reset();$('apgm').textContent='';$('apg').hidden=false;$('apgf').c.focus()};
+$('apgX').onclick=()=>$('apg').hidden=true;
+$('apgf').c.onkeydown=e=>{if(e.key=='Enter'||e.key=='Tab')e.preventDefault()};
+$('apgf').onsubmit=async e=>{e.preventDefault();const c=$('apgf').c.value.trim().toUpperCase();
+ if(!admins().some(([k])=>k==c)){$('apgm').textContent='Este crachá não é de admin.';$('apgf').reset();return}
+ try{busy=true;const t=(await banco).transaction('itens','readwrite');t.objectStore('itens').clear();await new Promise((ok,no)=>{t.oncomplete=ok;t.onabort=t.onerror=no});
+  Object.keys(localStorage).filter(k=>k==K||k.startsWith(K+'-')).forEach(k=>localStorage.removeItem(k));location.reload()}
+ catch(x){busy=false;$('apgm').textContent='Não foi possível apagar os dados.'}};
 $('irInv').onclick=()=>{$('invMsg').textContent='';vai('inv')};$('irLog').onclick=()=>vai('log');
 document.querySelectorAll('.volta').forEach(b=>b.onclick=()=>abre(null));
 // PDF: p = linha de 86x25 mm com 2 etiquetas 40x25; g = folha 100x150 mm
