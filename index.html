@@ -347,6 +347,17 @@ $('novo').sku.oninput=()=>completa(...campos($('novo')));
 $('novo').sku.onchange=()=>{const f=$('novo');if(porCodigo(f.sku,$('msg')))completa(...campos(f))};
 $('ltTb').oninput=e=>{const tr=e.target.closest('tr');if(e.target==celulas(tr)[0])completa(...celulas(tr))};
 $('ltTb').onchange=e=>{const tr=e.target.closest('tr');if(e.target==celulas(tr)[0]&&porCodigo(e.target,$('ltMsg')))completa(...celulas(tr))};
+// sugestões do catálogo enquanto digita no campo SKU
+const sug=el('div',null,'card');sug.id='sug';sug.hidden=true;sug.style.cssText='position:fixed;z-index:50;overflow:auto;max-height:40vh;padding:4px;margin:0';document.body.append(sug);
+function sugere(x){const palavras=norm(x.value).split(/\s+/).filter(Boolean),c=catalogo();
+ const l=x.value.trim().length<2?[]:Object.keys(c).filter(k=>{const t=norm(k+' '+c[k][0]);return palavras.every(w=>t.includes(w))}).sort((a,b)=>norm(b).startsWith(palavras[0])-norm(a).startsWith(palavras[0])).slice(0,20);
+ sug.replaceChildren(...l.map(k=>{const b=el('button',k+' · '+c[k][0],'o');b.type='button';b.style.cssText='display:block;width:100%;text-align:left;margin:2px 0';
+  b.onpointerdown=e=>e.preventDefault();b.onclick=()=>{x.value=k;x.dispatchEvent(new Event('input',{bubbles:true}));sug.hidden=true};return b}));
+ const r=x.getBoundingClientRect(),w=Math.min(520,innerWidth-16);sug.style.width=w+'px';sug.style.left=Math.max(8,Math.min(r.left,innerWidth-w-8))+'px';sug.style.top=r.bottom+4+'px';sug.hidden=!l.length}
+const campoSku=x=>x.name=='sku'&&x.form?.id=='novo'||x.getAttribute?.('aria-label')=='SKU'&&x.closest('#ltTb');
+document.addEventListener('input',e=>{if(e.isTrusted&&campoSku(e.target))sugere(e.target)});
+document.addEventListener('focusout',()=>sug.hidden=true);
+addEventListener('scroll',e=>{if(e.target!=sug)sug.hidden=true},true);
 $('irInv').onclick=()=>{$('invMsg').textContent='';vai('inv')};$('irLog').onclick=()=>vai('log');
 document.querySelectorAll('.volta').forEach(b=>b.onclick=()=>abre(null));
 // PDF: p = linha de 86x25 mm com 2 etiquetas 40x25; g = folha 100x150 mm
